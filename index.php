@@ -1965,40 +1965,40 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div>
             <h1 class="text-xl font-bold text-slate-900">Suspicious Activity Detection Engine</h1>
-            <p class="text-sm text-slate-500">Rule-based SQL scans (WHERE, GROUP BY / HAVING, joins, subqueries). Results flag <em>potentially</em> suspicious patterns for human review — they are not proof of money laundering.</p>
+            <!-- <p class="text-sm text-slate-500">Rule-based SQL scans (WHERE, GROUP BY / HAVING, joins, subqueries). Results flag <em>potentially</em> suspicious patterns for human review — they are not proof of money laundering.</p> -->
           </div>
           <div class="flex gap-2">
             <button onclick="loadDetection()" class="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg">Re-scan</button>
             <button onclick="runDetection()" class="px-3.5 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-semibold rounded-lg">Generate Alerts</button>
           </div>
         </div>
-
-        ${detectTable('Rule 1 — Structuring (repeated deposits just below 1,000,000 BDT)', 'v_structuring · GROUP BY … HAVING COUNT(*) >= 2',
+        <!-- v_structuring · GROUP BY … HAVING COUNT(*) >= 2 -->
+        ${detectTable('Rule 1 — Structuring (repeated deposits just below 1,000,000 BDT)', '',
           ['Account', 'Customer', 'Near-threshold Deposits', 'Total', 'First Seen', 'Last Seen'], d.STRUCTURING, r => `
           <tr><td><button onclick="navigate('account-detail',{id:'${r.account_id}'})" class="font-mono-num font-semibold text-teal-700 hover:underline">${r.account_number}</button></td>
           <td>${escapeHTML(r.full_name)}</td><td class="font-mono-num">${r.near_threshold_deposits}</td>
           <td class="font-mono-num font-semibold">${fmtBDT(r.total_amount)}</td><td>${formatDateTime(r.first_seen)}</td><td>${formatDateTime(r.last_seen)}</td></tr>`)}
-
-        ${detectTable('Rule 2 — Rapid movement / layering (funds forwarded within 3 hours)', 'v_rapid_movement · self-JOIN on Transactions',
+        <!-- v_rapid_movement · self-JOIN on Transactions -->
+        ${detectTable('Rule 2 — Rapid movement / layering (funds forwarded within 3 hours)', '',
           ['Inbound Txn', 'Outbound Txn', 'Pass-through Account', 'Amount In', 'Amount Out', 'Minutes Between'], d.RAPID, r => `
           <tr><td>${txnLink(r.inbound_txn)}</td><td>${txnLink(r.outbound_txn)}</td><td class="font-mono-num">${r.pass_through_account}</td>
           <td class="font-mono-num">${fmtBDT(r.amount_in)}</td><td class="font-mono-num">${fmtBDT(r.amount_out)}</td><td class="font-mono-num font-semibold">${r.minutes_between}</td></tr>`)}
-
-        ${detectTable('Rule 3 — Unusually large transactions (≥ 500,000 BDT)', 'v_large_transactions · WHERE amount >= 500000',
+        <!-- v_large_transactions · WHERE amount >= 500000-->
+        ${detectTable('Rule 3 — Unusually large transactions (≥ 500,000 BDT)', '',
           ['Txn', 'Customer', 'Type', 'Amount', 'Date', 'Channel', 'Status'], d.LARGE, r => `
           <tr><td>${txnLink(r.transaction_id)}</td><td>${escapeHTML(r.full_name)}</td><td>${r.transaction_type}</td>
           <td class="font-mono-num font-semibold">${fmtBDT(r.amount)}</td><td>${formatDateTime(r.transaction_date)}</td><td>${r.channel}</td><td>${badge(r.status)}</td></tr>`)}
-
-        ${detectTable('Rule 4 — Customers above average transaction volume', 'v_above_average_customers · HAVING SUM > (subquery AVG)',
+        <!-- v_above_average_customers · HAVING SUM > (subquery AVG)-->
+        ${detectTable('Rule 4 — Customers above average transaction volume', '',
           ['Customer', 'Total Volume'], d.ABOVE_AVG, r => `
           <tr><td>${custLink(r.customer_id, r.full_name)}</td><td class="font-mono-num font-semibold">${fmtBDT(r.total_volume)}</td></tr>`)}
-
-        ${detectTable('Report — Customer risk summary', 'v_customer_risk_summary · LEFT JOIN + GROUP BY',
+        <!--v_customer_risk_summary · LEFT JOIN + GROUP BY-->
+        ${detectTable('Report — Customer risk summary', '',
           ['Customer', 'Cases', 'Alerts', 'High / Critical Alerts'], d.RISK, r => `
           <tr><td>${custLink(r.customer_id, r.full_name)}</td><td class="font-mono-num">${r.cases}</td><td class="font-mono-num">${r.alerts}</td>
           <td class="font-mono-num font-semibold ${Number(r.high_alerts) > 0 ? 'text-red-700' : ''}">${r.high_alerts || 0}</td></tr>`)}
-
-        ${detectTable('Report — Investigation statistics', 'v_investigation_stats · GROUP BY status, risk_level',
+        <!-- v_investigation_stats · GROUP BY status, risk_level-->
+        ${detectTable('Report — Investigation statistics', '',
           ['Status', 'Risk Level', 'Cases'], d.STATS, r => `
           <tr><td>${badge(r.status)}</td><td>${badge(r.risk_level)}</td><td class="font-mono-num font-semibold">${r.total}</td></tr>`)}
       `;
