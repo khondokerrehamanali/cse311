@@ -15,10 +15,12 @@ define('DB_PORT', 3306);
 define('ADMIN_EMAIL', 'admin@example.com');
 define('ADMIN_PASSWORD', '1234');
 
+require_once __DIR__ . '/query_logger.php';
+
 function database(): mysqli
 {
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-    $db = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
+    $db = new LoggedMysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME, DB_PORT);
     $db->set_charset('utf8mb4');
     return $db;
 }

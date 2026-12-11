@@ -1,24 +1,4 @@
--- ============================================================
--- CSE311L: Database Systems — Group 7
--- CaponeVault: Banking Financial Crime Investigation & Monitoring System
--- main.sql — complete database
--- ============================================================
--- HOW TO IMPORT (XAMPP, cPanel or any phpMyAdmin):
---   1. Create an empty database (XAMPP: group_project,
---      cPanel: MySQL Databases -> create one, add your user to it).
---   2. Open phpMyAdmin, click that database on the left.
---   3. Import tab -> choose main.sql -> Go.
--- This file does NOT create or select a database, so it works
--- with any database name (e.g. cpaneluser_group_project).
--- Requires MySQL 5.7+ or MariaDB 10.2+.
---
--- Contents
---   Phase 1: Customers, Accounts, Transactions, Investigations, Alerts
---   Phase 2: Suspicious-activity detection views
---   Phase 3: Stored procedures (IN / OUT parameters)
---   Phase 4: AuditTrail + AFTER UPDATE triggers (OLD / NEW) + report views
---   Phase 5: Sample data
--- ============================================================
+
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;

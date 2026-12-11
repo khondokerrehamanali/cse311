@@ -1,3 +1,4 @@
+<?php require __DIR__ . '/page.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -116,14 +117,16 @@
         <h1 class="text-xl font-bold tracking-wider text-white" id="login-sys-name">CAPONE VAULT</h1>
         <p class="text-[11px] tracking-widest text-slate-400 uppercase mt-1" id="login-sys-desc">Financial Crime Monitoring &amp; Investigation</p>
       </div>
-      <form class="p-8" onsubmit="event.preventDefault(); handleLogin();">
+      <form class="p-8" method="post" action="index.php">
+        <input type="hidden" name="action" value="login" />
+        <input type="hidden" name="csrf_token" value="<?= html($_SESSION['csrf_token']) ?>" />
         <div class="mb-5">
           <label for="login-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Email</label>
-          <input id="login-email" type="email" required autocomplete="username" placeholder="admin@example.com" class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 font-mono-num focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600" />
+          <input id="login-email" name="email" type="email" required autocomplete="username" placeholder="admin@example.com" class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 font-mono-num focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600" />
         </div>
         <div class="mb-4">
           <label for="login-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Password</label>
-          <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••" class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600" />
+          <input id="login-password" name="password" type="password" required autocomplete="current-password" placeholder="••••" class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600" />
         </div>
         <p id="login-error" class="hidden mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
         <button type="submit" class="w-full py-2.5 px-4 bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold text-sm rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2">
@@ -229,42 +232,54 @@
   <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
+  <div id="server-page" hidden
+       data-user="<?= html($_SESSION['user'] ?? '') ?>"
+       data-csrf="<?= html($_SESSION['csrf_token']) ?>"
+       data-flash="<?= html($flash) ?>"
+       data-error="<?= html($formError) ?>"
+       data-database-error="<?= html($databaseError) ?>"
+       data-detection-error="<?= html($detectionError) ?>">
+    <?php foreach ($pageData as $name => $rows) { renderRows($name, $rows); } ?>
+    <?php foreach ($detection as $name => $rows) { renderRows('DETECT_' . $name, $rows); } ?>
+  </div>
+
   <!-- ==================== APPLICATION JAVASCRIPT ==================== -->
   <script>
     // =========================================================================
-    // 1. DATA STORE (loaded from MySQL through api.php)
+    // 1. PHP-RENDERED DATABASE ROWS
     // =========================================================================
-    // In-memory copy of the database, filled from api.php (MySQL) on page load.
-    const DB = { CUSTOMERS: [], ACCOUNTS: [], TRANSACTIONS: [], INVESTIGATIONS: [], ALERTS: [], AUDIT_TRAIL: [] };
+    const serverPage = document.getElementById('server-page');
+    const readRows = (name) => {
+      const table = document.querySelector(`[data-records="${name}"]`);
+      return table ? Array.from(table.tBodies[0].rows, row => Object.fromEntries(
+        Array.from(row.cells, cell => [cell.dataset.field,
+          cell.dataset.type === 'null' ? null :
+          cell.dataset.type === 'number' ? Number(cell.textContent) : cell.textContent])
+      )) : [];
+    };
+    const DB = Object.fromEntries(
+      ['CUSTOMERS', 'ACCOUNTS', 'TRANSACTIONS', 'INVESTIGATIONS', 'ALERTS', 'AUDIT_TRAIL']
+        .map(name => [name, readRows(name)])
+    );
 
-    const apiRequest = async (action, data = null) => {
-      const options = data === null
-        ? {}
-        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
-      const response = await fetch(`api.php?action=${encodeURIComponent(action)}`, options);
-      const result = await response.json();
-      if (!response.ok || result.error) throw new Error(result.error || 'The server request failed.');
-      return result;
+    const submitAction = (action, data = {}) => {
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = 'index.php';
+      const fields = { ...data, action, csrf_token: serverPage.dataset.csrf,
+        view: APP.currentView, id: APP.params.id || '' };
+      Object.entries(fields).forEach(([name, value]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value ?? '';
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
     };
 
-    const refreshData = async () => {
-      const result = await apiRequest('data');
-      Object.assign(DB, result.data);
-    };
-
-    const saveToDatabase = async (action, data, successMessage) => {
-      try {
-        const result = await apiRequest(action, data);
-        await refreshData();
-        closeModal();
-        showToast(result.message || successMessage);
-        renderMain();
-        return true;
-      } catch (error) {
-        showToast(`Unable to save: ${error.message}`);
-        return false;
-      }
-    };
+    const saveToDatabase = (action, data) => submitAction(action, data);
 
     // App State
     const APP = {
@@ -379,7 +394,7 @@
       const container = document.getElementById('toast-container');
       const el = document.createElement('div');
       el.className = 'pointer-events-auto bg-[#0F172A] text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-lg border border-slate-700 flex items-center gap-2 transition-all';
-      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-teal-400"></span><span>${msg}</span>`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-teal-400"></span><span>${escapeHTML(msg)}</span>`;
       container.appendChild(el);
       setTimeout(() => {
         el.classList.add('opacity-0', 'translate-y-2');
@@ -398,46 +413,29 @@
       document.getElementById('login-email').focus();
     };
 
-    // Load data from MySQL and open the dashboard (only after a successful login)
-    const startApp = async (user) => {
+    // PHP has already read MySQL before this page reaches the browser.
+    const startApp = (user) => {
       APP.user = user;
       document.getElementById('sidebar-user').textContent = user;
       document.getElementById('login-screen').classList.add('hidden');
-      try {
-        await refreshData();
-        APP.history = [];
-        navigate('dashboard', {}, false);
-      } catch (error) {
+      if (serverPage.dataset.databaseError) {
         document.getElementById('main-content').innerHTML = `
           <div class="bg-red-50 border border-red-200 rounded-xl p-5 text-red-800">
             <h1 class="font-semibold">Database connection failed</h1>
-            <p class="text-sm mt-2">${escapeHTML(error.message)}</p>
-            <p class="text-sm mt-2">Check that XAMPP MySQL is running and group_project.sql has been imported.</p>
+            <p class="text-sm mt-2">${escapeHTML(serverPage.dataset.databaseError)}</p>
+            <p class="text-sm mt-2">Check XAMPP MySQL and import main.sql into group_project if this is a new installation.</p>
           </div>`;
+        return;
       }
+      const query = new URLSearchParams(window.location.search);
+      const requestedView = query.get('view') || 'dashboard';
+      const allowedViews = [...NAV_ITEMS.map(item => item.id), 'customer-detail', 'account-detail',
+        'transaction-detail', 'alert-detail', 'investigation-detail'];
+      navigate(allowedViews.includes(requestedView) ? requestedView : 'dashboard',
+        query.get('id') ? { id: query.get('id') } : {}, false);
     };
 
-    const handleLogout = async () => {
-      try { await apiRequest('logout', {}); } catch (error) {}
-      Object.keys(DB).forEach(key => { DB[key] = []; });
-      APP.user = null;
-      showLoginScreen();
-    };
-
-    const handleLogin = async () => {
-      const email = document.getElementById('login-email').value.trim();
-      const password = document.getElementById('login-password').value;
-      const errorBox = document.getElementById('login-error');
-      try {
-        const result = await apiRequest('login', { email, password });
-        errorBox.classList.add('hidden');
-        await startApp(result.user);
-        showToast(result.message);
-      } catch (error) {
-        errorBox.textContent = error.message;
-        errorBox.classList.remove('hidden');
-      }
-    };
+    const handleLogout = () => submitAction('logout');
 
     // =========================================================================
     // 4. NAVIGATION & ROUTER
@@ -482,7 +480,6 @@
       }
       APP.currentView = view;
       APP.params = params;
-      if (view === 'detection') DETECT.data = null;
       toggleMobileSidebar(false);
       renderSidebar();
       renderBreadcrumbs();
@@ -1120,16 +1117,7 @@
     // =========================================================================
     // 9. PAGE 5 — ALERTS & ALERT DETAILS
     // =========================================================================
-    const updateAlertStatus = async (id, status) => {
-      try {
-        await apiRequest('alert_status', { alert_id: id, status });
-        await refreshData();
-        showToast(`Alert ${id} marked as ${status}`);
-        renderMain();
-      } catch (error) {
-        showToast(`Unable to update alert: ${error.message}`);
-      }
-    };
+    const updateAlertStatus = (id, status) => submitAction('alert_status', { alert_id: id, status });
 
     const viewAlerts = () => {
       const f = APP.filters.alerts;
@@ -1246,16 +1234,7 @@
     // =========================================================================
     // 10. PAGE 6 — INVESTIGATIONS & CASE DETAILS
     // =========================================================================
-    const updateInvestigationStatus = async (id, status) => {
-      try {
-        await apiRequest('investigation_status', { investigation_id: id, status });
-        await refreshData();
-        showToast(`Case ${id} status updated to ${status}`);
-        renderMain();
-      } catch (error) {
-        showToast(`Unable to update case: ${error.message}`);
-      }
-    };
+    const updateInvestigationStatus = (id, status) => submitAction('investigation_status', { investigation_id: id, status });
 
     const viewInvestigations = () => {
       const f = APP.filters.investigations;
@@ -1725,7 +1704,7 @@
         phone: document.getElementById('f-cphone').value.trim(),
       };
       if (editId) data.customer_id = editId;
-      await saveToDatabase('save_customer', data, 'Customer saved.');
+      await saveToDatabase('save_customer', data);
     };
 
     const openAccountModal = (id) => {
@@ -1761,7 +1740,7 @@
         account_type: document.getElementById('f-atype').value,
         status: document.getElementById('f-astatus').value,
         balance: Number(document.getElementById('f-abal').value)
-      }, 'Account updated.');
+      });
     };
 
     const openAlertModal = (prefillTxnId = '') => {
@@ -1809,7 +1788,7 @@
         alert_type: document.getElementById('f-alt-type').value,
         severity: document.getElementById('f-alt-sev').value,
         description: document.getElementById('f-alt-desc').value.trim()
-      }, 'Alert created.');
+      });
     };
 
     const openNewInvestigationModal = (prefillCustId = '') => {
@@ -1871,70 +1850,36 @@
       };
       if (editId) data.investigation_id = editId;
       else data.customer_id = document.getElementById('f-inv-cust').value;
-      await saveToDatabase('save_investigation', data, 'Investigation saved.');
+      await saveToDatabase('save_investigation', data);
     };
 
     // =========================================================================
     // 13b. DETECTION ENGINE, STORED PROCEDURE ACTIONS, DELETE
     // =========================================================================
-    const DETECT = { data: null, loading: false };
-
-    const loadDetection = async () => {
-      DETECT.loading = true;
-      try {
-        DETECT.data = (await apiRequest('detection')).data;
-      } catch (error) {
-        showToast(`Detection failed: ${error.message}`);
-      }
-      DETECT.loading = false;
-      if (APP.currentView === 'detection') renderMain();
+    const DETECT = {
+      data: Object.fromEntries(['LARGE', 'STRUCTURING', 'RAPID', 'ABOVE_AVG', 'RISK', 'STATS']
+        .map(name => [name, readRows('DETECT_' + name)]))
     };
 
-    const runDetection = async () => {
-      try {
-        const result = await apiRequest('run_detection', {});
-        await refreshData();
-        await loadDetection();
-        showToast(result.message);
-      } catch (error) {
-        showToast(`Detection failed: ${error.message}`);
+    const loadDetection = () => { window.location.href = 'index.php?view=detection'; };
+    const runDetection = () => submitAction('run_detection');
+
+    const closeInvestigation = (id) => {
+      if (confirm(`Close ${id} and all of its linked alerts?`)) {
+        submitAction('close_investigation', { investigation_id: id });
       }
     };
 
-    const closeInvestigation = async (id) => {
-      if (!confirm(`Close ${id} and all of its linked alerts?`)) return;
-      try {
-        const result = await apiRequest('close_investigation', { investigation_id: id });
-        await refreshData();
-        renderMain();
-        showToast(result.message);
-      } catch (error) {
-        showToast(`Unable to close case: ${error.message}`);
-      }
-    };
-
-    const deleteCustomer = async (id) => {
+    const deleteCustomer = (id) => {
       const c = getCustomer(id);
-      if (!confirm(`Delete customer ${c ? c.full_name : id}? This cannot be undone.`)) return;
-      try {
-        const result = await apiRequest('delete_customer', { customer_id: id });
-        await refreshData();
-        navigate('customers', {}, false);
-        showToast(result.message);
-      } catch (error) {
-        showToast(`Unable to delete: ${error.message}`);
+      if (confirm(`Delete customer ${c ? c.full_name : id}? This cannot be undone.`)) {
+        submitAction('delete_customer', { customer_id: id });
       }
     };
 
-    const deleteAlert = async (id) => {
-      if (!confirm(`Delete ${id} as a false positive? This cannot be undone.`)) return;
-      try {
-        const result = await apiRequest('delete_alert', { alert_id: id });
-        await refreshData();
-        navigate('alerts', {}, false);
-        showToast(result.message);
-      } catch (error) {
-        showToast(`Unable to delete alert: ${error.message}`);
+    const deleteAlert = (id) => {
+      if (confirm(`Delete ${id} as a false positive? This cannot be undone.`)) {
+        submitAction('delete_alert', { alert_id: id });
       }
     };
 
@@ -1956,49 +1901,48 @@
     const custLink = (id, name) => `<button onclick="navigate('customer-detail',{id:'${id}'})" class="font-semibold text-teal-700 hover:underline">${escapeHTML(name)}</button>`;
 
     const viewDetection = () => {
-      if (!DETECT.data) {
-        if (!DETECT.loading) loadDetection();
-        return `<div class="p-6 bg-white rounded-xl border border-slate-200 text-slate-500">Running detection queries…</div>`;
+      if (serverPage.dataset.detectionError) {
+        return `<div class="p-6 bg-red-50 rounded-xl text-red-800">Detection failed: ${escapeHTML(serverPage.dataset.detectionError)}</div>`;
       }
       const d = DETECT.data;
       return `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div>
             <h1 class="text-xl font-bold text-slate-900">Suspicious Activity Detection Engine</h1>
-            <!-- <p class="text-sm text-slate-500">Rule-based SQL scans (WHERE, GROUP BY / HAVING, joins, subqueries). Results flag <em>potentially</em> suspicious patterns for human review — they are not proof of money laundering.</p> -->
+            <p class="text-sm text-slate-500">Rule-based SQL scans (WHERE, GROUP BY / HAVING, joins, subqueries). Results flag <em>potentially</em> suspicious patterns for human review — they are not proof of money laundering.</p>
           </div>
           <div class="flex gap-2">
             <button onclick="loadDetection()" class="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg">Re-scan</button>
             <button onclick="runDetection()" class="px-3.5 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-semibold rounded-lg">Generate Alerts</button>
           </div>
         </div>
-        <!-- v_structuring · GROUP BY … HAVING COUNT(*) >= 2 -->
-        ${detectTable('Rule 1 — Structuring (repeated deposits just below 1,000,000 BDT)', '',
+
+        ${detectTable('Rule 1 — Structuring (repeated deposits just below 1,000,000 BDT)', 'v_structuring · GROUP BY … HAVING COUNT(*) >= 2',
           ['Account', 'Customer', 'Near-threshold Deposits', 'Total', 'First Seen', 'Last Seen'], d.STRUCTURING, r => `
           <tr><td><button onclick="navigate('account-detail',{id:'${r.account_id}'})" class="font-mono-num font-semibold text-teal-700 hover:underline">${r.account_number}</button></td>
           <td>${escapeHTML(r.full_name)}</td><td class="font-mono-num">${r.near_threshold_deposits}</td>
           <td class="font-mono-num font-semibold">${fmtBDT(r.total_amount)}</td><td>${formatDateTime(r.first_seen)}</td><td>${formatDateTime(r.last_seen)}</td></tr>`)}
-        <!-- v_rapid_movement · self-JOIN on Transactions -->
-        ${detectTable('Rule 2 — Rapid movement / layering (funds forwarded within 3 hours)', '',
+
+        ${detectTable('Rule 2 — Rapid movement / layering (funds forwarded within 3 hours)', 'v_rapid_movement · self-JOIN on Transactions',
           ['Inbound Txn', 'Outbound Txn', 'Pass-through Account', 'Amount In', 'Amount Out', 'Minutes Between'], d.RAPID, r => `
           <tr><td>${txnLink(r.inbound_txn)}</td><td>${txnLink(r.outbound_txn)}</td><td class="font-mono-num">${r.pass_through_account}</td>
           <td class="font-mono-num">${fmtBDT(r.amount_in)}</td><td class="font-mono-num">${fmtBDT(r.amount_out)}</td><td class="font-mono-num font-semibold">${r.minutes_between}</td></tr>`)}
-        <!-- v_large_transactions · WHERE amount >= 500000-->
-        ${detectTable('Rule 3 — Unusually large transactions (≥ 500,000 BDT)', '',
+
+        ${detectTable('Rule 3 — Unusually large transactions (≥ 500,000 BDT)', 'v_large_transactions · WHERE amount >= 500000',
           ['Txn', 'Customer', 'Type', 'Amount', 'Date', 'Channel', 'Status'], d.LARGE, r => `
           <tr><td>${txnLink(r.transaction_id)}</td><td>${escapeHTML(r.full_name)}</td><td>${r.transaction_type}</td>
           <td class="font-mono-num font-semibold">${fmtBDT(r.amount)}</td><td>${formatDateTime(r.transaction_date)}</td><td>${r.channel}</td><td>${badge(r.status)}</td></tr>`)}
-        <!-- v_above_average_customers · HAVING SUM > (subquery AVG)-->
-        ${detectTable('Rule 4 — Customers above average transaction volume', '',
+
+        ${detectTable('Rule 4 — Customers above average transaction volume', 'v_above_average_customers · HAVING SUM > (subquery AVG)',
           ['Customer', 'Total Volume'], d.ABOVE_AVG, r => `
           <tr><td>${custLink(r.customer_id, r.full_name)}</td><td class="font-mono-num font-semibold">${fmtBDT(r.total_volume)}</td></tr>`)}
-        <!--v_customer_risk_summary · LEFT JOIN + GROUP BY-->
-        ${detectTable('Report — Customer risk summary', '',
+
+        ${detectTable('Report — Customer risk summary', 'v_customer_risk_summary · LEFT JOIN + GROUP BY',
           ['Customer', 'Cases', 'Alerts', 'High / Critical Alerts'], d.RISK, r => `
           <tr><td>${custLink(r.customer_id, r.full_name)}</td><td class="font-mono-num">${r.cases}</td><td class="font-mono-num">${r.alerts}</td>
           <td class="font-mono-num font-semibold ${Number(r.high_alerts) > 0 ? 'text-red-700' : ''}">${r.high_alerts || 0}</td></tr>`)}
-        <!-- v_investigation_stats · GROUP BY status, risk_level-->
-        ${detectTable('Report — Investigation statistics', '',
+
+        ${detectTable('Report — Investigation statistics', 'v_investigation_stats · GROUP BY status, risk_level',
           ['Status', 'Risk Level', 'Cases'], d.STATS, r => `
           <tr><td>${badge(r.status)}</td><td>${badge(r.risk_level)}</td><td class="font-mono-num font-semibold">${r.total}</td></tr>`)}
       `;
@@ -2007,20 +1951,18 @@
     // =========================================================================
     // 14. INITIALIZE APP
     // =========================================================================
-    window.addEventListener('DOMContentLoaded', async () => {
-      try {
-        const session = await apiRequest('session');
-        if (session.logged_in) await startApp(session.user);
-        else showLoginScreen();
-      } catch (error) {
-        document.getElementById('login-screen').classList.add('hidden');
-        document.getElementById('main-content').innerHTML = `
-          <div class="bg-red-50 border border-red-200 rounded-xl p-5 text-red-800">
-            <h1 class="font-semibold">Database connection failed</h1>
-            <p class="text-sm mt-2">${error.message}</p>
-            <p class="text-sm mt-2">Check that XAMPP MySQL is running and PHP can connect to the <code>group_project</code> database.</p>
-          </div>`;
+    window.addEventListener('DOMContentLoaded', () => {
+      if (serverPage.dataset.user) startApp(serverPage.dataset.user);
+      else showLoginScreen();
+      if (serverPage.dataset.error) {
+        if (serverPage.dataset.user) showToast(serverPage.dataset.error);
+        else {
+          const errorBox = document.getElementById('login-error');
+          errorBox.textContent = serverPage.dataset.error;
+          errorBox.classList.remove('hidden');
+        }
       }
+      if (serverPage.dataset.flash) showToast(serverPage.dataset.flash);
     });
   </script>
 </body>
